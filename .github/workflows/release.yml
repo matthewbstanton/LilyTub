@@ -1,0 +1,73 @@
+# Builds LilyTub for WebAssembly with the repo's own build files (the
+# Makefile's `playground` target and playground/build.mjs), tests it with
+# `make playground-test`, and releases the binary, its data bundle and the
+# loader that runs them as wasm-v<version>-<commit>, tagged at that commit,
+# for learnthefret.com's LilyPond page to download at build time.
+
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-wasip1
+          rustup default stable
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: playground/package-lock.json
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/wasm32-wasip1
+            target/wasm
+          key: release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: release-${{ runner.os }}-
+
+      - name: Build
+        run: make playground
+
+      - name: Test
+        run: make playground-test
+
+      - name: Release
+        run: |
+          site=target/playground
+          manifest() { node -p "require('./$site/manifest.json').$1"; }
+          tag="wasm-v$(manifest version)-$(git rev-parse --short=7 HEAD)"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag is released already."
+            exit 0
+          fi
+          mkdir release
+          cp "$site/$(manifest wasm)" release/lilytub.wasm
+          cp "$site/$(manifest data)" release/lilytub-data.bin.gz
+          playground/node_modules/.bin/esbuild playground/src/lilytub.js \
+            --bundle --format=esm --minify --outfile=release/lilytub.mjs
+          cp LICENSE NOTICE.md release/
+          gh release create "$tag" release/* --target "$GITHUB_SHA" --latest \
+            --title "LilyTub $(manifest version) (WebAssembly)" \
+            --notes "Built from $GITHUB_SHA. GPL-3.0-or-later: the source is this tag."
