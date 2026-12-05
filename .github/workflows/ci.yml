@@ -35,6 +35,11 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      # `lilytub play` plays audio through ALSA on Linux.
+      - name: Install ALSA headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+
       # Not `make test`: Windows runners have no `make` on the PATH.
       - name: Run the tests
         run: cargo test --workspace --no-fail-fast
@@ -50,6 +55,9 @@ jobs:
           rustup default stable
 
       - uses: Swatinem/rust-cache@v2
+
+      - name: Install ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
 
       - name: Lint
         run: make lint

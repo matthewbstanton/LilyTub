@@ -39,6 +39,20 @@ pub fn data_dir() -> Option<PathBuf> {
     None
 }
 
+/// Writes the data files compiled into the binary (`scm/`, `ly/`,
+/// `fonts/` and `ps/`) to `dir`, creating it if needed, so that a program
+/// that depends on this crate can install them where [`data_dir`] finds
+/// them, e.g. as `../share/lilytub` next to its binary, or in a directory
+/// it then passes as `$LILYTUB_DATADIR`.
+///
+/// Existing files with the same names are overwritten; other files in
+/// `dir` are left alone, so pass an empty or new directory to get exactly
+/// this build's data.
+#[cfg(feature = "embedded-data")]
+pub fn write_data(dir: &Path) -> std::io::Result<()> {
+    embedded::write_all(dir)
+}
+
 #[cfg(feature = "embedded-data")]
 mod embedded {
     use std::path::{Path, PathBuf};
@@ -78,7 +92,7 @@ mod embedded {
         super::is_data_dir(&dir).then_some(dir)
     }
 
-    fn write_all(root: &Path) -> std::io::Result<()> {
+    pub(super) fn write_all(root: &Path) -> std::io::Result<()> {
         for (rel, contents) in FILES {
             let path = root.join(rel);
             if let Some(parent) = path.parent() {

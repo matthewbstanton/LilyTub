@@ -179,13 +179,13 @@ fn time_signatures() {
         assert_eq!(sig(r(5, 1), r(3, 1), 24)[3..5], [0x05, 0x01]);
         // Nothing to encode at all.
         warn::expect_warning("Unsupported MIDI time signature: (-1)/(4)");
-        assert_eq!(sig(r(-1, 1), r(4, 1), 24), []);
+        assert_eq!(sig(r(-1, 1), r(4, 1), 24), [0u8; 0]);
         warn::expect_warning("Unsupported MIDI time signature: (4)/(0)");
-        assert_eq!(sig(r(4, 1), r(0, 1), 24), []);
+        assert_eq!(sig(r(4, 1), r(0, 1), 24), [0u8; 0]);
         // 300/4 has the measure length of 75/1, but 1200/4 that of 300/1.
         assert_eq!(sig(r(300, 1), r(4, 1), 24)[3..5], [75, 0x00]);
         warn::expect_warning("Unsupported MIDI time signature: (1200)/(4)");
-        assert_eq!(sig(r(1200, 1), r(4, 1), 24), []);
+        assert_eq!(sig(r(1200, 1), r(4, 1), 24), [0u8; 0]);
     });
 }
 

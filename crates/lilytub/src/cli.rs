@@ -92,8 +92,17 @@ fn warranty() {
 
 fn usage() {
     // No version number or newline here; it confuses help2man.
-    print!("Usage: {PROGRAM_NAME} [OPTION]... FILE...\n\n");
-    print!("Typeset music and/or produce MIDI from FILE.\n\n");
+    println!("Usage: {PROGRAM_NAME} [OPTION]... FILE...");
+    #[cfg(all(feature = "audio", not(target_family = "wasm")))]
+    {
+        println!("       {PROGRAM_NAME} play [OPTION]... FILE...");
+        println!("       {PROGRAM_NAME} audio [OPTION]... FILE...");
+    }
+    println!();
+    println!("Typeset music and/or produce MIDI from FILE.");
+    #[cfg(all(feature = "audio", not(target_family = "wasm")))]
+    println!("With `play', play the MIDI output of FILE; with `audio', write it\nto WAV files.");
+    println!();
     println!("LilyTub produces beautiful music notation.");
     print!("For more information, see {PROGRAM_URL}\n\n");
     println!("Options:");

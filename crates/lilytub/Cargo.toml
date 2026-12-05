@@ -12,10 +12,14 @@ categories = ["multimedia::audio", "command-line-utilities", "rendering"]
 exclude = ["tests"]
 
 [features]
-default = ["embedded-data"]
+default = ["embedded-data", "audio"]
 # Compiles the data tree into the binary and extracts it to the user's
 # cache directory when no installed copy is found.
 embedded-data = []
+# The `lilytub play FILE.ly` and `lilytub audio FILE.ly` subcommands,
+# which play the score's MIDI output with rumpl or write it to WAV files.
+# They have no effect on WebAssembly, which has no audio device.
+audio = ["dep:rumpl"]
 
 [dependencies]
 fontdb.workspace = true
@@ -42,6 +46,7 @@ fontdb = { workspace = true, features = ["memmap", "fontconfig"] }
 krilla = { workspace = true, features = ["pdf"] }
 memmap2.workspace = true
 mimalloc.workspace = true
+rumpl = { workspace = true, optional = true }
 
 [build-dependencies]
 lilytub-lalr.workspace = true

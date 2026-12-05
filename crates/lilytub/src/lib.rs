@@ -9,6 +9,8 @@
 // their constructors return the arena reference or the Scheme value.
 #![allow(clippy::new_ret_no_self)]
 
+#[cfg(all(feature = "audio", not(target_family = "wasm")))]
+pub mod audio;
 pub mod bezier;
 pub mod book;
 pub mod boot;
@@ -121,5 +123,9 @@ pub use mimalloc::MiMalloc as Allocator;
 /// (see [`boot::data_dir`]).  It must be called only once per process.
 pub fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().collect();
+    #[cfg(all(feature = "audio", not(target_family = "wasm")))]
+    if let Some(command) = args.get(1).and_then(|a| audio::Command::from_name(a)) {
+        return audio::main(command, args);
+    }
     std::process::ExitCode::from(lilytub_scheme::run(move || cli::run(args)))
 }

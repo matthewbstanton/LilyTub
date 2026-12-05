@@ -3,15 +3,15 @@ resolver = "3"
 members = ["crates/scheme", "crates/lalr", "crates/lilytub"]
 
 [workspace.package]
-version = "0.1.10"
+version = "0.1.11"
 edition = "2024"
 rust-version = "1.92"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/ad-si/LilyTub"
 
 [workspace.dependencies]
-lilytub-lalr = { path = "crates/lalr", version = "0.1.10" }
-lilytub-scheme = { path = "crates/scheme", version = "0.1.10" }
+lilytub-lalr = { path = "crates/lalr", version = "0.1.11" }
+lilytub-scheme = { path = "crates/scheme", version = "0.1.11" }
 fontdb = { version = "0.23", default-features = false, features = ["std", "fs"] }
 krilla = { version = "0.8.2", default-features = false, features = ["raster-images"] }
 memchr = "2"
@@ -24,6 +24,7 @@ num-rational = "0.4"
 num-traits = "0.2"
 png = "0.18"
 regex = "1"
+rumpl = { version = "0.2", default-features = false, features = ["play"] }
 rustc-hash = "2"
 rustybuzz = "0.20"
 smallvec = "1"

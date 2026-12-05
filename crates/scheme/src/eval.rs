@@ -1,6 +1,7 @@
 //! The evaluator.
 
 use std::cell::{Cell, RefCell};
+use std::mem::MaybeUninit;
 
 use smallvec::SmallVec;
 
@@ -10,7 +11,10 @@ use crate::syntax::{self, MacroKind, Special};
 use crate::value::{Closure, Keyword, Primitive, Value, Variable};
 use crate::{heap, module, port, reader};
 
-pub type ArgVec = SmallVec<[Value; 8]>;
+pub type ArgVec = SmallVec<[Value; INLINE_ARGS]>;
+
+/// Arguments that calls collect without allocating.
+const INLINE_ARGS: usize = 8;
 
 /// Maximum depth of non-tail procedure calls.
 const MAX_DEPTH: usize = 180_000;
@@ -194,24 +198,60 @@ fn eval(mut n: &Node, f: &mut Frame) -> R {
             }
             Node::Call(fnode, argnodes, tail) => {
                 let fv = eval_quick(fnode, f)?;
-                let mut args = ArgVec::new();
-                for a in argnodes {
-                    args.push(single(eval_quick(a, f)?));
+                if argnodes.len() > INLINE_ARGS {
+                    return call_many(fv, argnodes, tail, f);
                 }
-                if tail {
-                    if fv.is::<Closure>() {
-                        f.tail = Some((fv, args));
-                        return Ok(Value::TAILCALL);
-                    }
-                    if fv.is::<Primitive>() && args.len() >= 2 && APPLY_PRIM.with(Cell::get) == Some(fv) {
-                        return tail_apply(&args, f);
-                    }
+                // The arguments are collected in an array: the count is
+                // known, which spares the bookkeeping of a `SmallVec`.
+                let mut buf = [MaybeUninit::<Value>::uninit(); INLINE_ARGS];
+                for (arg, a) in buf.iter_mut().zip(argnodes) {
+                    arg.write(single(eval_quick(a, f)?));
                 }
-                apply(fv, &args)
+                // SAFETY: the loop initialised the first `argnodes.len()`
+                // elements, which are no more than `INLINE_ARGS`.
+                let args = unsafe { std::slice::from_raw_parts(buf.as_ptr().cast::<Value>(), argnodes.len()) };
+                call_values(fv, args, tail, f)
             }
             _ => eval_other(n, f),
         };
     }
+}
+
+/// Calls `fv` with the evaluated arguments of a [`Node::Call`].
+#[inline(always)]
+fn call_values(fv: Value, args: &[Value], tail: bool, f: &mut Frame) -> R {
+    if let Some(p) = fv.get::<Primitive>() {
+        if tail && args.len() >= 2 && APPLY_PRIM.with(Cell::get) == Some(fv) {
+            return tail_apply(args, f);
+        }
+        check_arity(p, fv, args.len())?;
+        return (p.func)(args);
+    }
+    if let Some(c) = fv.get::<Closure>() {
+        if tail {
+            return tail_call(fv, args, f);
+        }
+        return apply_closure(fv, c, args);
+    }
+    apply(fv, args)
+}
+
+/// Leaves a tail call of the closure `fv` to the caller's loop.  Kept out
+/// of [`eval`] so that the argument vector is not in its frame.
+#[inline(never)]
+fn tail_call(fv: Value, args: &[Value], f: &mut Frame) -> R {
+    f.tail = Some((fv, SmallVec::from_slice(args)));
+    Ok(Value::TAILCALL)
+}
+
+/// A [`Node::Call`] with more than [`INLINE_ARGS`] arguments.
+#[inline(never)]
+fn call_many(fv: Value, argnodes: &[Node], tail: bool, f: &mut Frame) -> R {
+    let mut args = ArgVec::new();
+    for a in argnodes {
+        args.push(single(eval_quick(a, f)?));
+    }
+    call_values(fv, &args, tail, f)
 }
 
 /// The nodes other than those [`eval`] handles itself: kept out of it so
@@ -406,28 +446,50 @@ fn bind_complex(l: &'static Lambda, closure: Value, args: &[Value], slots: &mut 
     Ok(())
 }
 
+/// Fills the empty `slots` with the slots of a frame of `l`: `args`
+/// first, then unbound values.
+#[inline]
+fn init_slots(slots: &mut SmallVec<[Value; 16]>, l: &Lambda, args: &[Value]) {
+    let nslots = l.nslots.get() as usize;
+    assert!(slots.is_empty() && args.len() <= nslots);
+    if nslots > slots.capacity() {
+        // Not `reserve_exact`: rounding up to a power of two keeps the
+        // spilled frames in few allocator size classes, which takes
+        // noticeably less memory.
+        slots.reserve(nslots);
+    }
+    // SAFETY: the capacity covers `nslots`, and every slot below it is
+    // written before the length is set.
+    unsafe {
+        let p = slots.as_mut_ptr();
+        for (i, &a) in args.iter().enumerate() {
+            p.add(i).write(a);
+        }
+        for i in args.len()..nslots {
+            p.add(i).write(Value::UNDEFINED);
+        }
+        slots.set_len(nslots);
+    }
+}
+
 /// Binds the arguments of a call of `c` to the (empty) `slots`.
 #[inline]
 fn bind_args(slots: &mut SmallVec<[Value; 16]>, closure: Value, c: &'static Closure, args: &[Value]) -> R<()> {
     let l = c.code;
-    let nslots = l.nslots.get() as usize;
-    debug_assert!(slots.is_empty());
     if l.is_simple() && l.rest.is_none() {
         if args.len() != l.nreq as usize {
             return error::wrong_num_args(closure);
         }
-        slots.extend_from_slice(args);
-        slots.resize(nslots, Value::UNDEFINED);
+        init_slots(slots, l, args);
     } else if l.is_simple() {
         let nreq = l.nreq as usize;
         if args.len() < nreq {
             return error::wrong_num_args(closure);
         }
-        slots.resize(nslots, Value::UNDEFINED);
-        slots[..nreq].copy_from_slice(&args[..nreq]);
+        init_slots(slots, l, &args[..nreq]);
         slots[l.rest.expect("rest parameter").slot as usize] = Value::list(&args[nreq..]);
     } else {
-        slots.resize(nslots, Value::UNDEFINED);
+        init_slots(slots, l, &[]);
         bind_complex(l, closure, args, slots)?;
     }
     for &slot in boxed_params(l) {
@@ -442,6 +504,7 @@ fn stack_overflow() -> R {
     error::scm_error(crate::sym!("stack-overflow"), "", "Stack overflow", Value::NIL, Value::FALSE)
 }
 
+#[inline(never)]
 fn apply_closure(mut closure: Value, mut c: &'static Closure, args: &[Value]) -> R {
     let depth = CALLS.with(|calls| {
         let mut calls = calls.borrow_mut();
