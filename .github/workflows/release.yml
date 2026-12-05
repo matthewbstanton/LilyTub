@@ -3,6 +3,12 @@
 # `make playground-test`, and releases the binary, its data bundle and the
 # loader that runs them as wasm-v<version>-<commit>, tagged at that commit,
 # for learnthefret.com's LilyPond page to download at build time.
+#
+# The same release carries the native lilytub binary for x86-64 Linux, as
+# lilytub-x86_64-linux.tar.gz, for the notation build to render with. It is
+# built without the `audio` feature, so it needs no ALSA library to run.
+# It's in the wasm release, not one of its own, because the site downloads
+# whichever release is the latest.
 
 name: Release
 
@@ -28,7 +34,7 @@ jobs:
 
       - name: Install Rust
         run: |
-          rustup toolchain install stable --profile minimal --target wasm32-wasip1
+          rustup toolchain install stable --profile minimal --target wasm32-wasip1,x86_64-unknown-linux-gnu
           rustup default stable
 
       - uses: actions/setup-node@v7
@@ -44,6 +50,7 @@ jobs:
             ~/.cargo/git
             target/wasm32-wasip1
             target/wasm
+            target/x86_64-unknown-linux-gnu
           key: release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: release-${{ runner.os }}-
 
@@ -52,6 +59,21 @@ jobs:
 
       - name: Test
         run: make playground-test
+
+      - name: Build for x86-64 Linux
+        run: cargo build --release --target x86_64-unknown-linux-gnu -p lilytub --no-default-features --features embedded-data
+
+      - name: Test for x86-64 Linux
+        run: |
+          mkdir -p target/smoke-test
+          cd target/smoke-test
+          cat > score.ly <<'EOF'
+          \version "2.26.0"
+          \score { { c'4 } \layout { } \midi { } }
+          EOF
+          ../x86_64-unknown-linux-gnu/release/lilytub --svg score.ly
+          test -s score.svg
+          test -s score.midi
 
       - name: Release
         run: |
@@ -68,6 +90,8 @@ jobs:
           playground/node_modules/.bin/esbuild playground/src/lilytub.js \
             --bundle --format=esm --minify --outfile=release/lilytub.mjs
           cp LICENSE NOTICE.md release/
+          tar -czf release/lilytub-x86_64-linux.tar.gz LICENSE NOTICE.md \
+            -C target/x86_64-unknown-linux-gnu/release lilytub
           gh release create "$tag" release/* --target "$GITHUB_SHA" --latest \
-            --title "LilyTub $(manifest version) (WebAssembly)" \
+            --title "LilyTub $(manifest version) (WebAssembly, x86-64 Linux)" \
             --notes "Built from $GITHUB_SHA. GPL-3.0-or-later: the source is this tag."
