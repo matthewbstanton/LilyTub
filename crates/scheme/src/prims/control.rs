@@ -381,7 +381,7 @@ fn export_names(m: Value, names: Value, re_export: bool) -> R<()> {
         if re_export {
             module::module_re_export(m, name, as_name)?;
         } else {
-            module::module_export(m, name, as_name);
+            module::module_export(m, name, as_name)?;
         }
     }
     Ok(())

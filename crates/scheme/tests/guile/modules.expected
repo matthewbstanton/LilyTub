@@ -10,3 +10,5 @@ prefix #t #t #t #f #f
 select #t #t #f 
 6 "1" "bb" 
 imported (3 2 1) (1 2) 
+observe (((b 1) (a 1)) ((b 2) (a 2)) () () ((b 4) (a 4)) () ((b 4) (a 4)) ((b 4) (a 4)) ((b 4) (a 4)) ((b 4) (a 4)) ((b 4) (a 4)) ((b 6) (a 6)) () ((a 9)) ()) 
+token #t #t 

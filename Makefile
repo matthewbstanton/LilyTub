@@ -55,13 +55,19 @@ PLAYGROUND_WASM := target/wasm32-wasip1/wasm/lilytub.wasm
 playground-wasm: ## Build lilytub for WebAssembly (wasm32-wasip1)
 	cargo build --profile wasm --target wasm32-wasip1 -p lilytub --no-default-features
 
+PLAYGROUND_AUDIO_WASM := target/wasm32-unknown-unknown/wasm/lilytub_playground_audio.wasm
+
+.PHONY: playground-audio-wasm
+playground-audio-wasm: ## Build rumpl for the playground's playback (wasm32-unknown-unknown)
+	cargo build --profile wasm --target wasm32-unknown-unknown -p lilytub-playground-audio
+
 playground/node_modules: playground/package.json playground/package-lock.json
 	cd playground && npm ci
 	touch $@
 
 .PHONY: playground
-playground: playground-wasm playground/node_modules ## Build the web playground into target/playground
-	node playground/build.mjs $(PLAYGROUND_WASM) target/playground
+playground: playground-wasm playground-audio-wasm playground/node_modules ## Build the web playground into target/playground
+	node playground/build.mjs $(PLAYGROUND_WASM) target/playground $(PLAYGROUND_AUDIO_WASM)
 
 .PHONY: playground-test
 playground-test: playground ## Typeset the playground's examples with the WebAssembly build

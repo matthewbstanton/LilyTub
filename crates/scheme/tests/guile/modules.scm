@@ -55,3 +55,34 @@
 
 (use-modules (srfi srfi-1) (ice-9 receive))
 (t 'imported (fold cons '() '(1 2 3)) (receive (a b) (values 1 2) (list a b)))
+
+;; module-observe: the observers are called, the latest first, when a
+;; binding is added, defined or removed (before the value is set when an
+;; existing variable is defined, as module-make-local-var! tells them),
+;; but not when a variable is set.
+(define observed (make-module))
+(module-use! observed (resolve-interface '(guile)))
+(define seen '())
+(define (observer name)
+  (lambda (m) (set! seen (cons (list name (module-ref m 'x #f)) seen))))
+(define token-a (module-observe observed (observer 'a)))
+(define token-b (module-observe observed (observer 'b)))
+(define (steps . thunks)
+  (map (lambda (thunk) (set! seen '()) (thunk) (reverse seen)) thunks))
+(t 'observe
+   (steps (lambda () (module-define! observed 'x 1))
+          (lambda () (module-define! observed 'x 2))
+          (lambda () (module-set! observed 'x 3))
+          (lambda () (variable-set! (module-local-variable observed 'x) 4))
+          (lambda () (module-make-local-var! observed 'x))
+          (lambda () (module-ensure-local-variable! observed 'x))
+          (lambda () (module-ensure-local-variable! observed 'y))
+          (lambda () (module-add! observed 'z (make-variable 5)))
+          (lambda () (module-remove! observed 'z))
+          (lambda () (module-modified observed))
+          (lambda () (eval '(define x 6) observed))
+          (lambda () (eval '(define v 7) observed))
+          (lambda () (eval '(set! x 8) observed))
+          (lambda () (module-unobserve token-b) (module-define! observed 'x 9))
+          (lambda () (module-unobserve token-a) (module-define! observed 'x 10))))
+(t 'token (pair? token-a) (eq? (car token-a) observed))

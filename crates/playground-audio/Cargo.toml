@@ -1,0 +1,15 @@
+[package]
+name = "lilytub-playground-audio"
+description = "rumpl built for the LilyTub playground, which plays MIDI files with it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rumpl.workspace = true

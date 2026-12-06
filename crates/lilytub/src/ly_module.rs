@@ -30,7 +30,8 @@ pub fn is_module(v: Value) -> bool {
 /// `ly_reexport_module`: exports every binding of the module.
 pub fn reexport_module(m: Value) {
     for (name, _) in module::module_bindings(m) {
-        module::module_export(m, name, name);
+        // The variables exist, so no observer is called.
+        let _ = module::module_export(m, name, name);
     }
 }
 

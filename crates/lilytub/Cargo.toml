@@ -46,7 +46,7 @@ fontdb = { workspace = true, features = ["memmap", "fontconfig"] }
 krilla = { workspace = true, features = ["pdf"] }
 memmap2.workspace = true
 mimalloc.workspace = true
-rumpl = { workspace = true, optional = true }
+rumpl = { workspace = true, optional = true, features = ["play"] }
 
 [build-dependencies]
 lilytub-lalr.workspace = true

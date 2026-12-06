@@ -27,7 +27,7 @@ jobs:
 
       - name: Install Rust
         run: |
-          rustup toolchain install stable --profile minimal --target wasm32-wasip1
+          rustup toolchain install stable --profile minimal --target wasm32-wasip1,wasm32-unknown-unknown
           rustup default stable
 
       - uses: actions/setup-node@v7
@@ -42,6 +42,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target/wasm32-wasip1
+            target/wasm32-unknown-unknown
             target/wasm
           key: playground-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: playground-${{ runner.os }}-

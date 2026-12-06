@@ -515,12 +515,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hound"
-version = "3.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "62adaabb884c94955b19907d60019f4e145d091c75345379e70d1ee696f7854f"
-
-[[package]]
 name = "image-webp"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -699,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "lilytub"
-version = "0.1.11"
+version = "0.1.13"
 dependencies = [
  "fontdb",
  "krilla",
@@ -722,11 +716,18 @@ dependencies = [
 
 [[package]]
 name = "lilytub-lalr"
-version = "0.1.11"
+version = "0.1.13"
+
+[[package]]
+name = "lilytub-playground-audio"
+version = "0.1.13"
+dependencies = [
+ "rumpl",
+]
 
 [[package]]
 name = "lilytub-scheme"
-version = "0.1.11"
+version = "0.1.13"
 dependencies = [
  "memchr",
  "num-bigint",
@@ -1203,13 +1204,12 @@ checksum = "6c20b6793b5c2fa6553b250154b78d6d0db37e72700ae35fad9387a46f487c97"
 
 [[package]]
 name = "rumpl"
-version = "0.2.0"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0401b0490c2b651f47500d3c230be3c27416b96ea72538fde503f802c38362f"
+checksum = "33228431a5d136ebc2f005e37e85faa4377951d30e7c82295c6db3a639bfa39f"
 dependencies = [
  "anyhow",
  "cpal",
- "hound",
  "midly",
  "ringbuf",
 ]

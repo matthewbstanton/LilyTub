@@ -30,6 +30,9 @@ pub struct Module {
     /// hash it: a module sees the bindings of the ten or so modules it
     /// uses, most of which bind a handful of names.
     keys: Cell<u64>,
+    /// The procedures of `module-observe`, in the order they were added,
+    /// called with the module when a binding of it is added or defined.
+    observers: RefCell<Vec<Value>>,
 }
 
 #[inline]
@@ -93,6 +96,7 @@ pub fn make_module(name: Value, kind: Value) -> Value {
         binder: Cell::new(Value::FALSE),
         order: RefCell::new(Vec::new()),
         keys: Cell::new(0),
+        observers: RefCell::new(Vec::new()),
     })
 }
 
@@ -395,6 +399,30 @@ pub fn module_define(m: Value, symbol: Value, value: Value) {
     var.get::<Variable>().unwrap().value.set(value);
 }
 
+/// Defines `symbol` as Guile's `scm_module_define` does, for top-level
+/// `define` and LilyPond's assignments: through `module-make-local-var!`,
+/// which tells the observers before the value is set.
+pub fn module_define_observed(m: Value, symbol: Value, value: Value) -> R<()> {
+    let var = module_ensure_local_variable(m, symbol);
+    module_modified(m)?;
+    var.get::<Variable>().unwrap().value.set(value);
+    Ok(())
+}
+
+/// Guile's `module-modified`: calls the observers of `m`, the latest
+/// first, as `module-call-observers` does.
+pub fn module_modified(m: Value) -> R<()> {
+    let Some(module) = as_module(m) else { return Ok(()) };
+    if module.observers.borrow().is_empty() {
+        return Ok(());
+    }
+    let observers: Vec<Value> = module.observers.borrow().iter().rev().copied().collect();
+    for observer in observers {
+        crate::eval::call1(observer, m)?;
+    }
+    Ok(())
+}
+
 pub fn module_ref(m: Value, symbol: Value) -> Option<Value> {
     let var = module_variable(m, symbol)?;
     let v = var.get::<Variable>()?.value.get();
@@ -402,15 +430,22 @@ pub fn module_ref(m: Value, symbol: Value) -> Option<Value> {
 }
 
 /// Exports `symbol` (optionally under another name) from `m`.
-pub fn module_export(m: Value, symbol: Value, as_name: Value) {
+/// Guile's `module-export!`, which makes the variable with
+/// `module-ensure-local-variable!` (telling the observers if it is new).
+pub fn module_export(m: Value, symbol: Value, as_name: Value) -> R<()> {
     let var = match module_local_variable(m, symbol) {
         Some(var) => var,
-        None => module_ensure_local_variable(m, symbol),
+        None => {
+            let var = module_ensure_local_variable(m, symbol);
+            module_modified(m)?;
+            var
+        }
     };
     let iface = public_interface(m);
     if iface.is_true() && iface != m {
         module_add(iface, as_name, var);
     }
+    Ok(())
 }
 
 /// Re-exports an imported binding.
@@ -556,23 +591,35 @@ pub(crate) fn init() {
         expect_module("module-local-variable", 1, a[0])?;
         Ok(module_local_variable(a[0], a[1]).unwrap_or(Value::FALSE))
     });
+    // Guile's module-make-local-var! tells the observers whether or not
+    // the variable is new; module-ensure-local-variable! only when it is.
     prim!("module-make-local-var!", 2, 0, false, |a| {
         expect_module("module-make-local-var!", 1, a[0])?;
-        Ok(module_ensure_local_variable(a[0], a[1]))
+        let var = module_ensure_local_variable(a[0], a[1]);
+        module_modified(a[0])?;
+        Ok(var)
     });
     prim!("module-ensure-local-variable!", 2, 0, false, |a| {
         expect_module("module-ensure-local-variable!", 1, a[0])?;
-        Ok(module_ensure_local_variable(a[0], a[1]))
+        if let Some(var) = module_local_variable(a[0], a[1]) {
+            return Ok(var);
+        }
+        let var = module_ensure_local_variable(a[0], a[1]);
+        module_modified(a[0])?;
+        Ok(var)
     });
     prim!("module-add!", 3, 0, false, |a| {
         expect_module("module-add!", 1, a[0])?;
         module_add(a[0], a[1], a[2]);
+        module_modified(a[0])?;
         Ok(Value::UNSPECIFIED)
     });
     prim!("module-remove!", 2, 0, false, |a| {
         let m = expect_module("module-remove!", 1, a[0])?;
         m.order.borrow_mut().retain(|&s| s != a[1]);
-        Ok(Value::bool(m.obarray.borrow_mut().remove(&a[1]).is_some()))
+        let removed = m.obarray.borrow_mut().remove(&a[1]).is_some();
+        module_modified(a[0])?;
+        Ok(Value::bool(removed))
     });
     prim!("module-clear!", 1, 0, false, |a| {
         let m = expect_module("module-clear!", 1, a[0])?;
@@ -583,6 +630,7 @@ pub(crate) fn init() {
     prim!("module-define!", 3, 0, false, |a| {
         expect_module("module-define!", 1, a[0])?;
         module_define(a[0], a[1], a[2]);
+        module_modified(a[0])?;
         Ok(Value::UNSPECIFIED)
     });
     prim!("module-set!", 3, 0, false, |a| {
@@ -630,8 +678,8 @@ pub(crate) fn init() {
         expect_module("module-export!", 1, a[0])?;
         for name in a[1].iter() {
             match name.as_pair() {
-                Some(p) => module_export(a[0], p.car(), p.cdr()),
-                None => module_export(a[0], name, name),
+                Some(p) => module_export(a[0], p.car(), p.cdr())?,
+                None => module_export(a[0], name, name)?,
             }
         }
         Ok(Value::UNSPECIFIED)
@@ -705,6 +753,25 @@ pub(crate) fn init() {
     prim!("the-root-module", 0, 0, false, |_| Ok(core_module()));
     prim!("the-scm-module", 0, 0, false, |_| Ok(core_module()));
     prim!("nested-ref-module", 2, 0, false, |a| Ok(lookup_registered(a[1]).unwrap_or(Value::FALSE)));
-    prim!("module-observe", 2, 0, false, |_| Ok(Value::FALSE));
-    prim!("module-modified", 1, 0, false, |_| Ok(Value::UNSPECIFIED));
+    // The token is `(module . procedure)`, as Guile's.
+    prim!("module-observe", 2, 0, false, |a| {
+        let m = expect_module("module-observe", 1, a[0])?;
+        m.observers.borrow_mut().push(a[1]);
+        Ok(Value::cons(a[0], a[1]))
+    });
+    prim!("module-unobserve", 1, 0, false, |a| {
+        if let Some(p) = a[0].as_pair()
+            && let Some(m) = as_module(p.car())
+        {
+            let mut observers = m.observers.borrow_mut();
+            if let Some(i) = observers.iter().rposition(|&o| o == p.cdr()) {
+                observers.remove(i);
+            }
+        }
+        Ok(Value::UNSPECIFIED)
+    });
+    prim!("module-modified", 1, 0, false, |a| {
+        module_modified(a[0])?;
+        Ok(Value::UNSPECIFIED)
+    });
 }

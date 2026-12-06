@@ -50,17 +50,24 @@
       <section class="pane preview-pane" aria-label="Output">
         <div class="toolbar">
           <span id="status" class="status">Loading LilyTub…</span>
-          <span class="spacer"></span>
           <label class="check" title="Show the systems without the page around them">
             <input id="crop" type="checkbox" checked> Crop
           </label>
+          <details id="debug" class="menu">
+            <summary title="Show what LilyPond lays the music out by">Debug</summary>
+            <div class="menu-items"></div>
+          </details>
           <span class="group">
             <button id="zoom-out" title="Zoom out">−</button>
             <button id="zoom-fit" title="Fit to width">Fit</button>
             <button id="zoom-in" title="Zoom in">+</button>
           </span>
           <button id="play" disabled title="Play the MIDI output">▶ Play</button>
+          <label class="check" title="Play ornaments, staccato, slurs, rall. and the like as a player would, with articulate.ly (\articulate) on the music of the \midi blocks">
+            <input id="articulate" type="checkbox"> Articulate
+          </label>
           <button id="download-midi" disabled title="Download the MIDI output"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>MIDI</button>
+          <button id="download-wav" disabled title="Render the MIDI output to WAV and download it"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>WAV</button>
           <button id="download-svg" disabled title="Download the SVG pages"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>SVG</button>
           <button id="download-pdf" disabled title="Engrave the score as PDF and download it"><svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13h10"/></svg>PDF</button>
         </div>

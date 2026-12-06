@@ -1,8 +1,10 @@
 // Assembles the playground site: the page and its scripts (bundled with
-// esbuild), the lilytub binary built for wasm32-wasip1 and LilyTub's data
-// tree packed into one gzipped bundle.
+// esbuild), the lilytub binary built for wasm32-wasip1, LilyTub's data
+// tree packed into one gzipped bundle and rumpl built for
+// wasm32-unknown-unknown (crates/playground-audio), which plays the MIDI
+// files.
 //
-// Usage: node build.mjs [WASM] [OUT_DIR]
+// Usage: node build.mjs [WASM] [OUT_DIR] [AUDIO_WASM]
 
 import fs from "node:fs"
 import path from "node:path"
@@ -17,6 +19,9 @@ const wasmPath = path.resolve(
   process.argv[2] ?? path.join(root, "target/wasm32-wasip1/release/lilytub.wasm"),
 )
 const outDir = path.resolve(process.argv[3] ?? path.join(root, "target/playground"))
+const audioWasmPath = path.resolve(
+  process.argv[4] ?? path.join(root, "target/wasm32-unknown-unknown/wasm/lilytub_playground_audio.wasm"),
+)
 const dataDir = path.join(root, "crates/lilytub/data")
 
 /** Every file under `dir`, as paths relative to it, sorted. */
@@ -53,9 +58,14 @@ function writeHashed(name, data) {
   return hashed
 }
 
-if (!fs.existsSync(wasmPath)) {
-  console.error(`${wasmPath} is missing; build it with \`make playground-wasm\``)
-  process.exit(1)
+for (const [file, target] of [
+  [wasmPath, "playground-wasm"],
+  [audioWasmPath, "playground-audio-wasm"],
+]) {
+  if (!fs.existsSync(file)) {
+    console.error(`${file} is missing; build it with \`make ${target}\``)
+    process.exit(1)
+  }
 }
 
 fs.rmSync(outDir, { recursive: true, force: true })
@@ -65,10 +75,10 @@ fs.mkdirSync(outDir, { recursive: true })
 for (const name of ["index.html", "style.css", "icon.png"]) {
   fs.copyFileSync(path.join(here, "src", name), path.join(outDir, name))
 }
-// The worker is loaded as `new URL("./worker.js", import.meta.url)`, so
-// both bundles keep their names.
+// The workers are loaded as `new URL("./worker.js", import.meta.url)`, so
+// the bundles keep their names.
 await esbuild.build({
-  entryPoints: [path.join(here, "src/app.js"), path.join(here, "src/worker.js")],
+  entryPoints: ["app.js", "worker.js", "audio-worker.js"].map((name) => path.join(here, "src", name)),
   outdir: outDir,
   bundle: true,
   format: "esm",
@@ -86,12 +96,13 @@ const manifest = {
   version,
   wasm: writeHashed("lilytub.wasm", fs.readFileSync(wasmPath)),
   data: writeHashed("data.bin.gz", packData()),
+  audio: writeHashed("audio.wasm", fs.readFileSync(audioWasmPath)),
 }
 fs.writeFileSync(path.join(outDir, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`)
 // GitHub Pages would otherwise run the site through Jekyll.
 fs.writeFileSync(path.join(outDir, ".nojekyll"), "")
 
-for (const name of [manifest.wasm, manifest.data]) {
+for (const name of [manifest.wasm, manifest.data, manifest.audio]) {
   const size = fs.statSync(path.join(outDir, name)).size
   console.log(`${name}: ${(size / 1e6).toFixed(1)} MB`)
 }

@@ -178,8 +178,12 @@ button.primary {
   color: var(--muted);
   user-select: none;
 }
+.check.disabled { opacity: 0.45; }
 
+/* Takes the room the buttons leave, cut short where it lacks room. */
 .status {
+  flex: 1 1 0;
+  min-width: 0;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -304,6 +308,20 @@ button.primary {
 .page .source-link:hover { color: #1565c0; }
 .page .source-link.selected { color: #d84315; }
 
+/* Beside the page, where its selected grobs are (see markSelection). */
+.page .selection-marker {
+  position: absolute;
+  left: -10px;
+  width: 4px;
+  min-height: 8px;
+  border-radius: 2px;
+  background: #d84315;
+  pointer-events: none;
+}
+
+/* Where the music being played is. */
+.page .playback-cursor { fill: rgb(21 101 192 / 45%); pointer-events: none; }
+
 .page .page-download {
   position: absolute;
   top: 6px;
@@ -348,3 +366,78 @@ button.primary {
 
   .masthead nav a:first-child { display: none; }
 }
+
+/* The play button while the synthesizer is downloaded: a spinner in
+   place of the ■ of "■ Stop". */
+#play.loading::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  #play.loading::before { animation: none; }
+}
+
+/* A drop-down of checkboxes (the Debug menu). */
+.menu { position: relative; }
+
+.menu summary {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.menu summary::-webkit-details-marker { display: none; }
+/* A chevron drawn from two borders, as the "▾" glyph is tiny in most fonts. */
+.menu summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: -3px 2px 0 8px;
+  border-right: 1.5px solid var(--muted);
+  border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg);
+}
+.menu[open] summary::after { margin-top: 3px; transform: rotate(225deg); }
+.menu summary:hover { border-color: var(--muted); }
+.menu.active summary { border-color: var(--accent); color: var(--accent); }
+
+.menu-items {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 180px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 15%);
+}
+
+.menu-items .check { color: var(--text); white-space: nowrap; }
+
+/* Diagnostics of the last run. */
+.editor .cm-diagnostic-error { border-left-color: var(--error); }
+.editor .cm-diagnostic-warning { border-left-color: var(--warning); }
+.editor .cm-tooltip-lint { font: 12px/18px var(--mono); }

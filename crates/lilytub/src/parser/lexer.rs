@@ -404,8 +404,7 @@ impl LilyLexer {
                 None => crate::nested_property::nested_create_alist(rest, val),
             };
         }
-        module::module_define(scope, symbol, val);
-        Ok(())
+        module::module_define_observed(scope, symbol, val)
     }
 
     // ---- input stack -------------------------------------------------------

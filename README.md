@@ -64,8 +64,8 @@ The pages look the same either way, but the files differ:
 it with [rumpl](https://github.com/ad-si/rumpl), a sample-free General MIDI
 synthesizer. `lilytub audio` writes the sound to WAV files in the current
 directory instead, one for each MIDI file the score produces (`score.wav`,
-`score-1.wav`, …). Neither prints pages, and only scores with a `\midi`
-block produce MIDI output. Both take the same options as `lilytub`:
+`score-1.wav`, …). Neither prints pages, and scores without a `\midi`
+block get one. Both take the same options as `lilytub`:
 
 ```sh
 lilytub play score.ly     # play it
@@ -81,9 +81,15 @@ feature to leave them out. The WebAssembly build never includes them.
 **[ad-si.github.io/LilyTub](https://ad-si.github.io/LilyTub/)** runs LilyTub
 in the browser: the `lilytub` binary built for `wasm32-wasip1`, executed in a
 Web Worker on an in-memory file system. It shows SVG output, can play and
-download the MIDI files, engraves the score as PDF for download (with the
+download the MIDI files and render them to WAV for download, engraves the score as PDF for download (with the
 krilla backend, see [PDF output](#pdf-output)), and puts a score into a
-share link.
+share link. It plays MIDI files with rumpl built for
+`wasm32-unknown-unknown` (`crates/playground-audio`), which is loaded at
+the first playback, and while playing, a cursor on the pages shows where
+the music is. Errors and warnings are marked in the editor, and the Debug
+menu draws skylines, Bézier control points, paper columns, the vertical
+spacing and the polyphonic voices in colours, from LilyPond code included
+with `-dinclude-settings` (`playground/src/debug.js`).
 
 ```sh
 make playground-serve   # build it and serve it on http://localhost:8000/

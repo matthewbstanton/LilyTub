@@ -3,6 +3,7 @@
 // loop in a score's Scheme code) never blocks the page.
 
 import { LilyTub, unpackData } from "./lilytub.js"
+import { fetchChecked, loadManifest, loadWasm } from "./load.js"
 
 /** The text fonts in the data bundle, for the page to draw the SVG text
  * with the fonts LilyTub measured it with. */
@@ -22,21 +23,6 @@ function fontStyle(variant) {
   return { weight: bold ? "700" : "400", style: italic ? "italic" : "normal" }
 }
 
-async function fetchChecked(url, options) {
-  const response = await fetch(url, options)
-  if (!response.ok) throw new Error(`cannot load ${url}: HTTP ${response.status}`)
-  return response
-}
-
-async function loadWasm(url) {
-  try {
-    return await WebAssembly.compileStreaming(fetchChecked(url))
-  } catch {
-    // Servers that send no `application/wasm` content type.
-    return WebAssembly.compile(await (await fetchChecked(url)).arrayBuffer())
-  }
-}
-
 async function loadData(url) {
   const bytes = new Uint8Array(await (await fetchChecked(url)).arrayBuffer())
   // A server may already have removed the gzip layer.
@@ -46,7 +32,7 @@ async function loadData(url) {
 }
 
 const ready = (async () => {
-  const manifest = await (await fetchChecked("manifest.json", { cache: "no-cache" })).json()
+  const manifest = await loadManifest()
   const [module, data] = await Promise.all([loadWasm(manifest.wasm), loadData(manifest.data)])
   const fonts = []
   for (const [path, bytes] of data) {
@@ -72,6 +58,7 @@ onmessage = async ({ data: message }) => {
   const result = await lilytub.compile(message.source, {
     format: message.format,
     crop: message.crop,
+    settings: message.settings,
     onLog: (stream, line) => postMessage({ type: "log", id: message.id, stream, line }),
   })
   // Copies, so that each file has a buffer of its own to transfer.

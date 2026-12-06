@@ -515,7 +515,7 @@ pub fn macro_from_definition(cc: &Compiler, form: Value, toplevel: bool) -> R<(V
             let mac = make_macro(MacroKind::Defmacro(proc), strip(name), cc.module, Special::None, toplevel);
             if keyword.contains("public") && toplevel {
                 module::module_define(cc.module, strip(name), mac);
-                module::module_export(cc.module, strip(name), strip(name));
+                module::module_export(cc.module, strip(name), strip(name))?;
             }
             Ok((name, mac))
         }

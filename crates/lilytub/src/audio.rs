@@ -1,7 +1,8 @@
 //! The subcommands that turn a score into sound with
 //! [rumpl](https://github.com/ad-si/rumpl), a sample-free General MIDI
 //! synthesizer: they typeset the files to MIDI in a temporary directory,
-//! without printing pages, and then
+//! without printing pages and with a `\midi` block added to each score
+//! that has none, and then
 //!
 //! * `lilytub play [OPTION]... FILE...` plays the MIDI files;
 //! * `lilytub audio [OPTION]... FILE...` writes them to WAV files in the
@@ -17,6 +18,43 @@ use std::process::ExitCode;
 const GAIN: f32 = 0.8;
 const TAIL_SECONDS: f32 = 3.0;
 const SAMPLE_RATE: u32 = 44_100;
+
+/// LilyPond code, included before the score with `-dinclude-settings`,
+/// that adds a `\midi` block to each score that has none.  The score
+/// handlers get the scores of `\score` blocks; the music handlers make
+/// scores of bare music themselves (with `collect-music-aux`), so they are
+/// replaced by ones that pass those to the score handlers.  A score with
+/// no output definitions gets only the `\midi` block, so it is not laid
+/// out, as no pages are printed.
+const MIDI_SETTINGS: &str = r#"#(let ()
+   (define (midi-def? def)
+     (eq? (ly:output-def-lookup def 'output-def-kind) 'midi))
+   (define (add-midi! score)
+     (if (and (ly:score? score)
+              (not (ly:score-error? score))
+              (not (any midi-def? (ly:score-output-defs score))))
+         (ly:score-add-output-def! score (ly:output-def-clone $defaultmidi))))
+   (for-each
+    (lambda (name)
+      (let ((handler (ly:parser-lookup name)))
+        (ly:parser-define! name
+          (lambda args
+            (add-midi! (last args))
+            (apply handler args)))))
+    '(toplevel-score-handler book-score-handler bookpart-score-handler))
+   (ly:parser-define! 'toplevel-music-handler
+     (lambda (music)
+       (collect-music-aux (ly:parser-lookup 'toplevel-score-handler) music)))
+   (for-each
+    (lambda (pair)
+      (ly:parser-define! (car pair)
+        (lambda (book music)
+          (collect-music-aux
+           (lambda (score) ((ly:parser-lookup (cdr pair)) book score))
+           music))))
+    '((book-music-handler . book-score-handler)
+      (bookpart-music-handler . bookpart-score-handler))))
+"#;
 
 /// What to do with the MIDI files.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -51,9 +89,9 @@ fn usage(command: Command) {
     print!(
         "Usage: lilytub {} [OPTION]... FILE...\n\n\
          Typeset FILE to MIDI and {what}.\n\
-         Only the scores with a \\midi block produce MIDI output.  The OPTIONs\n\
-         are those of `lilytub', except that no pages are printed and the MIDI\n\
-         files go to a temporary directory.\n",
+         Scores without a \\midi block get one.  The OPTIONs are those of\n\
+         `lilytub', except that no pages are printed and the MIDI files go to\n\
+         a temporary directory.\n",
         command.name()
     );
 }
@@ -92,8 +130,16 @@ pub fn main(command: Command, mut args: Vec<String>) -> ExitCode {
 fn run_in(command: Command, dir: &Path, out_dir: &Path, mut args: Vec<String>) -> ExitCode {
     // Options end at the first file, so these go first, where the user's
     // own options can still override them.
+    let settings = dir.join("midi.ly");
+    if let Err(e) = std::fs::write(&settings, MIDI_SETTINGS) {
+        eprintln!("lilytub: cannot write {}: {e}", settings.display());
+        return ExitCode::FAILURE;
+    }
     let dir_str = dir.to_string_lossy().into_owned();
-    args.splice(1..1, ["-dno-print-pages".to_owned(), "-o".to_owned(), dir_str]);
+    args.splice(
+        1..1,
+        ["-dno-print-pages".to_owned(), format!("-dinclude-settings={}", settings.to_string_lossy()), "-o".to_owned(), dir_str],
+    );
 
     let status = lilytub_scheme::run(move || crate::cli::run(args));
     if status != 0 {
@@ -102,7 +148,7 @@ fn run_in(command: Command, dir: &Path, out_dir: &Path, mut args: Vec<String>) -
 
     let midis = midi_files(dir);
     if midis.is_empty() {
-        eprintln!("lilytub: no MIDI output to {}; add a \\midi block to the \\score", command.name());
+        eprintln!("lilytub: no MIDI output to {}", command.name());
         return ExitCode::FAILURE;
     }
     for midi in &midis {

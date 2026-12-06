@@ -325,6 +325,8 @@ fn eval_other(n: &Node, f: &mut Frame) -> R {
         Node::Define(g, e) => {
             let v = single(eval_quick(e, f)?);
             let var = module::module_ensure_local_variable(g.module, g.symbol);
+            // As Guile's module-make-local-var!, before the value is set.
+            module::module_modified(g.module)?;
             let var = var.get::<Variable>().expect("variable");
             var.value.set(v);
             g.cache.set(Some(var));
